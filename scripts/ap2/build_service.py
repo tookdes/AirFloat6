@@ -15,7 +15,7 @@ from audit_stage_b import audit, FORBIDDEN
 from build_stage_b import ROOT, environment, run, sha
 
 PACKAGE = 'com.tren.airfloat.ap2-service'
-VERSION = '0.1.0-2'
+VERSION = '0.1.0-3'
 LABEL = 'com.tren.airfloat.ap2'
 PLIST = '/Library/LaunchDaemons/' + LABEL + '.plist'
 
@@ -69,7 +69,7 @@ def build(base, out):
     (out/'supervisor-loads.txt').write_text(loads);(out/'supervisor-dependencies.txt').write_text(deps)
     config = '''// Standalone AP2 prototype. No automatic classic fallback.
 general = {
-  name = "AirFloat6 AP2";
+  name = "iPhone 5";
   port = 7000;
   service_type = "airplay2";
   output_backend = "coreaudio";
@@ -94,7 +94,7 @@ diagnostics = { log_verbosity = 1; };
             data['usr/share/doc/airfloat6-ap2/licenses/'+str(path.relative_to(base/'licenses'))] = (path.read_bytes(),0o644,0,0)
     data['usr/share/doc/airfloat6-ap2/sources.lock.json'] = ((ROOT/'ports/ios6/sources.lock.json').read_bytes(),0o644,0,0)
     readme = ('AirFloat6 AP2 standalone prototype. Source and relinking/build instructions are in\n'
-              'the accompanying airfloat6-ap2-source-0.1.0-1.tar.gz bundle.\n'
+              f'the accompanying airfloat6-ap2-source-{VERSION}.tar.gz bundle.\n'
               'Config: /var/mobile/Library/AirFloat/ap2.conf\n'
               'Status: /var/run/airfloat6/status.json and /var/mobile/Library/AirFloat/service-audio.json\n'
               'Logs: /var/log/airfloat6/service.log (bounded to about 1 MiB).\n'

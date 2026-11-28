@@ -4,8 +4,9 @@ This document records the Stage B build baseline (`d9a9c96`), which used a silen
 dummy backend. The current port also includes iOS 6 RemoteIO; see
 [`stage-c-runbook.md`](../../docs/ap2/stage-c-runbook.md). The separately installed
 headless prototype is documented in [`Services/AP2/README.md`](../../Services/AP2/README.md).
-Mac playback and lock-screen playback have been observed; iPhone sender compatibility
-and multi-room synchronization remain unverified. Core build scripts do not replace the app.
+Mac playback and lock-screen playback, iPhone 15 Pro / iOS 17.4 playback and basic
+iPhone → Mac → iPhone handoff have been observed. The full sender compatibility matrix,
+long-duration stability and multi-room synchronization remain unverified. Core build scripts do not replace the app.
 
 ## Inputs and tools
 
@@ -43,7 +44,7 @@ there; it does not reuse compiled objects.
 
 Artifacts and evidence:
 
-- `bin/`: signed NQPTP, Shairport Sync and three bounded diagnostic tools.
+- `bin/`: signed NQPTP, Shairport Sync and four diagnostic tools, including socket cancellation checks.
 - `sysroot/`: target headers and static archives, isolated from host pkg-config.
 - `logs/`: exact configure/build/install commands and retained warnings.
 - `receipts/`: source/patch/header/recipe hashes and successful output hashes.

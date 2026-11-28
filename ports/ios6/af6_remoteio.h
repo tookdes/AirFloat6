@@ -36,6 +36,8 @@ static uint64_t input_timed_frames, underrun_frames;
 static unsigned render_slice, timestamp_valid, last_misses;
 static uint32_t lock_misses, malformed;
 static unsigned interruptions, route_changes, start_errors, write_timeouts;
+static unsigned unit_instances, render_probe_peak;
+static uint64_t nonzero_render_callbacks;
 
 typedef struct { int id; uint64_t auth, decrypted, decoded, classic; } af6_connection;
 static pthread_mutex_t evidence_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -90,6 +92,8 @@ static void write_status(void) {
   __typeof__(route_changes) saved_route_changes = route_changes;
   __typeof__(start_errors) saved_start_errors = start_errors;
   __typeof__(write_timeouts) saved_write_timeouts = write_timeouts;
+  unsigned saved_instances = unit_instances, saved_peak = render_probe_peak;
+  uint64_t saved_nonzero = nonzero_render_callbacks;
   unsigned saved_misses = __atomic_load_n(&lock_misses, __ATOMIC_RELAXED);
   unsigned saved_malformed = __atomic_load_n(&malformed, __ATOMIC_RELAXED);
   pthread_mutex_unlock(&buffer_lock);
@@ -106,6 +110,8 @@ static void write_status(void) {
     saved_timestamp_valid ? "true":"false", saved_render_host_ns, saved_rendered_frames, saved_rendered_timed_frames,
     saved_input_timed_frames, saved_underrun_frames, saved_misses,
     saved_malformed, saved_interruptions, saved_route_changes, saved_start_errors, saved_write_timeouts);
+  fprintf(file, "\"unit_instances\":%u,\"render_probe_peak_s16\":%u,\"nonzero_render_callbacks\":%" PRIu64 ",",
+    saved_instances, saved_peak, saved_nonzero);
   pthread_mutex_lock(&evidence_lock);
   fprintf(file, "\"master_id\":%" PRIu64 ",\"clock_sample_ns\":%" PRIu64
                 ",\"clock_updates\":%" PRIu64 ",\"connections\":[", master_id, clock_sample_ns, clock_updates);
@@ -145,14 +151,15 @@ static void refresh_route(void) { /* lifecycle held */
 static void clear_buffer(void) { /* unit stopped; lifecycle held */
   pthread_mutex_lock(&buffer_lock);
   af6_ringbuf_reset(&pcm); af6_ringbuf_reset(&tags);
-  timestamp_valid = 0; render_host_ns = 0; render_slice = 0;
+  timestamp_valid = 0; render_host_ns = 0; render_slice = 0; render_probe_peak = 0;
   generation++;
   pthread_mutex_unlock(&buffer_lock);
   if (initialized) AudioUnitReset(output_unit, kAudioUnitScope_Global, 0);
 }
 static int start_unit(void) {
   if (!running && wanted && initialized && !interrupted && !closing && route_valid) {
-    OSStatus status = AudioOutputUnitStart(output_unit);
+    OSStatus status = AudioSessionSetActive(true);
+    if (!status) status = AudioOutputUnitStart(output_unit);
     if (status) { start_errors++; return -EIO; }
     running = 1;
   }
@@ -229,6 +236,19 @@ static OSStatus render_callback(void *unused, AudioUnitRenderActionFlags *flags,
     return noErr;
   }
   size_t copied = af6_ringbuf_read(&pcm, out, bytes), real = copied / bpf;
+  /* Inspect at most 128 stereo frames; never record PCM or do file/API work here. */
+  render_probe_peak = 0;
+  size_t probe = copied / sizeof(int16_t); if (probe > 256) probe = 256;
+  for (size_t i = 0; i < probe; i++) {
+    int16_t sample; memcpy(&sample, out + i * sizeof(sample), sizeof(sample));
+    unsigned magnitude = sample < 0 ? -(int)sample : sample;
+    if (magnitude > render_probe_peak) render_probe_peak = magnitude;
+  }
+  if (render_probe_peak) nonzero_render_callbacks++;
+  if (flags) {
+    *flags &= ~kAudioUnitRenderAction_OutputIsSilence;
+    if (!copied) *flags |= kAudioUnitRenderAction_OutputIsSilence;
+  }
   rendered_timed_frames += af6_ringbuf_count_read(&tags, real);
   rendered_frames += frames; underrun_frames += frames - real;
   render_slice = frames;
@@ -255,6 +275,10 @@ static int init(int argc, char **argv) {
   int failed = session_state < 0;
   pthread_mutex_unlock(&lifecycle);
   if (failed) die("RemoteIO audio session initialization failed");
+  debug(1, "coreaudio-ios6: audio session run loop active; output created per session.");
+  return 0;
+}
+static int create_unit(void) { /* lifecycle held */
   AudioComponentDescription desc = {kAudioUnitType_Output, kAudioUnitSubType_RemoteIO,
                                     kAudioUnitManufacturer_Apple, 0, 0};
   AudioComponent component = AudioComponentFindNext(NULL, &desc);
@@ -262,7 +286,7 @@ static int init(int argc, char **argv) {
   AURenderCallbackStruct callback = {render_callback, NULL};
   if (AudioUnitSetProperty(output_unit, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input,
       0, &callback, sizeof(callback))) die("RemoteIO render callback setup failed");
-  debug(1, "coreaudio-ios6: RemoteIO output unit created; session run loop active.");
+  unit_instances++;
   return 0;
 }
 static int prepare(void) { return 0; }
@@ -280,6 +304,10 @@ static int configure(int32_t encoded, char **map) {
   running = 0; wanted = 0; clear_buffer();
   if (initialized) AudioUnitUninitialize(output_unit);
   initialized = 0; encoded_format = 0;
+  if (output_unit) AudioComponentInstanceDispose(output_unit);
+  output_unit = NULL;
+  if (AudioSessionSetActive(true) != noErr) { start_errors++; pthread_mutex_unlock(&lifecycle); return -EIO; }
+  create_unit();
   AudioStreamBasicDescription format = {hz, kAudioFormatLinearPCM,
     kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked, 4, 1, 4, 2, 16, 0};
   OSStatus error = AudioUnitSetProperty(output_unit, kAudioUnitProperty_StreamFormat,
@@ -368,6 +396,10 @@ static void stop(void) {
   wanted = 0;
   if (running) AudioOutputUnitStop(output_unit);
   running = 0; clear_buffer();
+  if (initialized) AudioUnitUninitialize(output_unit);
+  initialized = 0; encoded_format = 0;
+  if (output_unit) AudioComponentInstanceDispose(output_unit);
+  output_unit = NULL;
   pthread_mutex_unlock(&lifecycle);
 }
 static void deinit(void) {

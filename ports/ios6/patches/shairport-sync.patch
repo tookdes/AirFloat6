@@ -364,13 +364,13 @@
 +#ifdef CONFIG_AIRFLOAT_IOS6
 +  int fd = af6_accept_cancellable(descriptor->sock_fd, (struct sockaddr *)&remote_addr, &addr_size);
 +  if (fd < 0) {
++    int accept_error = errno;
 +    if (pthread_mutex_lock(&descriptor->mutex) == 0) {
-+      descriptor->error_code = errno;
++      descriptor->error_code = accept_error;
 +      pthread_cond_signal(&descriptor->not_empty_cv);
 +      pthread_mutex_unlock(&descriptor->mutex);
 +    }
-+    pthread_cleanup_pop(1);
-+    pthread_exit(NULL);
++    goto reader_exit;
 +  }
 +#else
    int fd = accept(descriptor->sock_fd, (struct sockaddr *)&remote_addr, &addr_size);
@@ -401,6 +401,16 @@
      } else if (nread == 0) {
        descriptor->closed = 1;
        debug(2,
+@@ -194,6 +218,9 @@
+   debug(2, "Buffered TCP Reader Thread Exit \"Normal\" Exit Begin.");
+   pthread_cleanup_pop(1); // close the socket
++#ifdef CONFIG_AIRFLOAT_IOS6
++reader_exit:
++#endif
+   pthread_cleanup_pop(1); // cleanup
+   debug(2, "Buffered TCP Reader Thread Exit \"Normal\" Exit.");
+   pthread_exit(NULL);
+ }
 --- a/ap2_event_receiver.c
 +++ b/ap2_event_receiver.c
 @@ -24,6 +24,9 @@

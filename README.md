@@ -18,7 +18,7 @@ This repository is maintained directly on **`master`** (the single main branch; 
 ### Current AirPlay 2 Status
 - **Stage A (Device Feasibility Gate)**: Passed on `iPhone5,2` / iOS `6.1.4` ([docs/ap2/stage-a-passed-2026-11-28.md](docs/ap2/stage-a-passed-2026-11-28.md)).
 - **Stage B (Clean ARMv7 / iOS 6.0 Build & Load)**: Passed ([docs/ap2/stage-b-passed-2026-11-28.md](docs/ap2/stage-b-passed-2026-11-28.md)).
-- **Stage C / Standalone Prototype**: Mac AirPlay 2 audio playback (including lock-screen playback) and standalone launchd deployment verified ([docs/ap2/standalone-deployed-2026-11-28.md](docs/ap2/standalone-deployed-2026-11-28.md)); UDP/TCP cancellable socket & teardown fixes for sender handoff (e.g. iPhone → Mac) have been added and remain under device regression testing. Multi-room sync and acoustic latency calibration are not yet verified.
+- **Stage C / Standalone Prototype 0.1.0-3**: Mac playback (including lock-screen playback), iPhone 15 Pro / iOS 17.4 playback, and standalone launchd deployment have been observed ([device record](docs/ap2/standalone-deployed-2026-11-28.md)). After socket teardown and RemoteIO lifecycle fixes, iPhone → Mac → iPhone handoff is provisionally working based on device evidence and user feedback. The receiver is named **iPhone 5**. Multi-room sync, acoustic latency calibration, actual reboot and long-duration stability remain unverified.
 
 ## Documentation Index
 

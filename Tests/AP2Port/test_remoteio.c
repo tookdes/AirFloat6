@@ -44,7 +44,7 @@ static int search_for_suitable_configuration(unsigned a,unsigned b,unsigned c,vo
 static void die(const char *s,...){fprintf(stderr,"%s\n",s);abort();}
 static void debug(int n,const char*s,...){(void)n;(void)s;}
 static CFRunLoopRef registered_loop;
-static unsigned starts,resets;
+static unsigned starts,resets,created,disposed;
 static OSStatus AudioSessionInitialize(CFRunLoopRef loop,CFStringRef mode,void(*f)(void*,UInt32),void*p){(void)mode;(void)f;(void)p;registered_loop=loop;return 0;}
 static OSStatus AudioSessionSetProperty(unsigned p,unsigned n,const void*v){(void)p;(void)n;(void)v;return 0;}
 static OSStatus AudioSessionAddPropertyListener(unsigned p,RouteCallback c,void*v){(void)p;(void)c;(void)v;return 0;}
@@ -52,8 +52,8 @@ static OSStatus AudioSessionRemovePropertyListenerWithUserData(unsigned p,RouteC
 static OSStatus AudioSessionSetActive(bool b){(void)b;return 0;}
 static OSStatus AudioSessionGetProperty(unsigned p,unsigned*n,void*v){(void)n;if(p==kAudioSessionProperty_AudioRoute)*(CFStringRef*)v=CFRetain(CFSTR("Speaker"));else *(Float32*)v=.004;return 0;}
 static AudioComponent AudioComponentFindNext(AudioComponent a,AudioComponentDescription*d){(void)a;(void)d;return(void*)1;}
-static OSStatus AudioComponentInstanceNew(AudioComponent c,AudioUnit*u){(void)c;*u=calloc(1,sizeof(**u));return 0;}
-static OSStatus AudioComponentInstanceDispose(AudioUnit u){free(u);return 0;}
+static OSStatus AudioComponentInstanceNew(AudioComponent c,AudioUnit*u){(void)c;*u=calloc(1,sizeof(**u));created++;return 0;}
+static OSStatus AudioComponentInstanceDispose(AudioUnit u){assert(u);disposed++;free(u);return 0;}
 static OSStatus AudioOutputUnitStart(AudioUnit u){assert(u);__atomic_add_fetch(&starts,1,__ATOMIC_RELEASE);return 0;}
 static OSStatus AudioOutputUnitStop(AudioUnit u){assert(u);return 0;}
 static OSStatus AudioUnitReset(AudioUnit u,unsigned s,unsigned b){assert(u);(void)s;(void)b;resets++;return 0;}
@@ -100,6 +100,25 @@ int main(void){
  stamp.mHostTime=mach_absolute_time();assert(render_callback(NULL,NULL,&stamp,0,10,&data)==0);
  assert(delay(&queued)==0 && queued>=0);
  data.mNumberBuffers=0;assert(render_callback(NULL,NULL,&stamp,0,10,&data)==kAudio_ParamError);
- stop();deinit();assert(!output_unit && !pcm_storage && !encoded_format);
- puts("PASS: actual RemoteIO backend: nonblocking render, large write, interruption, FLUSH cancellation, rate switch, stale delay, teardown");
+ /* Reusing a silence hint must never suppress subsequent nonzero PCM. */
+ AudioUnitRenderActionFlags flags=kAudioUnitRenderAction_OutputIsSilence;
+ data.mNumberBuffers=1;
+ stop();assert(!output_unit && !initialized);
+ assert(configure(44100,NULL)==0 && rate==44100 && unit_instances==3);
+ assert(play(input,10,0,0,0)==0);
+ stamp.mHostTime=mach_absolute_time();
+ assert(render_callback(NULL,&flags,&stamp,0,10,&data)==0);
+ assert(!(flags & kAudioUnitRenderAction_OutputIsSilence));
+ assert(memcmp(out,input,40)==0 && render_probe_peak>0 && nonzero_render_callbacks>0);
+ assert(render_callback(NULL,&flags,&stamp,0,10,&data)==0);
+ assert(flags & kAudioUnitRenderAction_OutputIsSilence);
+ stop();assert(created==disposed);
+ assert(configure(44100,NULL)==0 && unit_instances==4);
+ assert(play(input,10,0,0,0)==0);
+ flags=kAudioUnitRenderAction_OutputIsSilence;
+ assert(render_callback(NULL,&flags,&stamp,0,10,&data)==0 && !(flags & kAudioUnitRenderAction_OutputIsSilence));
+ assert(memcmp(out,input,40)==0);
+ stop();assert(created==disposed);
+ deinit();assert(!output_unit && !pcm_storage && !encoded_format);
+ puts("PASS: actual RemoteIO backend: nonblocking render, large write, interruption, FLUSH cancellation, 44.1/48/44.1 and same-rate session recreation, silence hints, stale delay, teardown");
 }
