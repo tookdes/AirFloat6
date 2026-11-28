@@ -1,6 +1,6 @@
-# AirFloat6
+# AirFloat6 (iOS 6 Maintenance Notes)
 
-Dedicated iOS 6 maintenance branch of AirFloat.
+AirFloat6 is maintained directly on **`master`** as an iOS 6 / 32-bit ARMv7 project (formerly developed on the `ios6-lts` branch; the historical upstream snapshot remains in `origin/upstream-master`).
 
 Goals:
 - Keep compatibility with iOS 6 and 32-bit armv7 devices.
@@ -10,6 +10,7 @@ Goals:
 Base:
 - `trenskow/AirFloat` commit `92f26b5` (2016-06-25 background stability refactor).
 - Deployment target remains iOS 6.0 and the device architecture remains armv7.
+- Supports Theos application packaging (`Makefile`, `control`, `Resources/`) with programmatic UI construction, alongside the standalone AirPlay 2 port in [`ports/ios6/README.md`](ports/ios6/README.md) and [`Services/AP2/README.md`](Services/AP2/README.md).
 
 Integrated stability work includes:
 - Correct POSIX timed-wait deadline normalization.

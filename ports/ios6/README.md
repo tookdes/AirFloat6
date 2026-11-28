@@ -1,9 +1,11 @@
 # AirFloat6 Stage B: ARMv7 / iOS 6
 
-This port builds the pinned NQPTP and Shairport Sync AP2 cores and their static
-dependencies. Shairport currently has a **dummy (silent) output backend**.
-It is a build and startup milestone, not a usable audio receiver or a multi-room pass.
-The original AirFloat app and classic engine are not modified by these scripts.
+This document records the Stage B build baseline (`d9a9c96`), which used a silent
+dummy backend. The current port also includes iOS 6 RemoteIO; see
+[`stage-c-runbook.md`](../../docs/ap2/stage-c-runbook.md). The separately installed
+headless prototype is documented in [`Services/AP2/README.md`](../../Services/AP2/README.md).
+Mac playback and lock-screen playback have been observed; iPhone sender compatibility
+and multi-room synchronization remain unverified. Core build scripts do not replace the app.
 
 ## Inputs and tools
 
@@ -119,8 +121,17 @@ No `.deb`, boot-time service, app replacement or UI change is installed.
   streams remains a separate check.
 - Replace metadata's `unlinkat` with a bounded full-path `unlink` without changing
   process-wide current directory.
+- Implement the iOS 6 RemoteIO backend (`af6_remoteio.h`, `af6_ringbuf.h`) inside
+  `audio_coreaudio.c` under `CONFIG_AIRFLOAT_IOS6`, using a dedicated `CFRunLoop`
+  audio-session thread, non-blocking `trylock` render callback, and Mach-clock
+  delay estimation.
+- Wrap blocking UDP/TCP receive and accept paths (`af6_socket.h`) in `rtp.c`,
+  `utilities/buffered_read.c`, and `ap2_event_receiver.c` with 100 ms `poll` +
+  `pthread_testcancel()` loops and fatal-error exits, and add a pause
+  cancellation/sleep point in `ap2_buffered_audio_processor.c` to prevent
+  teardown hangs and spin loops during sender handoff.
 
-Next work: authenticated AP2 pairing/decryption/decoding, iOS RemoteIO output and
-measured latency, active PTP/restart testing, then multi-room synchronization and
+Next work: full sender-handoff regression (iPhone ↔ Mac), active PTP/restart
+testing, acoustic latency calibration, then multi-room synchronization and
 service/UI integration. `/info`, version output and a silent sink cannot pass
 those milestones.
