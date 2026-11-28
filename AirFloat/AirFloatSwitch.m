@@ -57,6 +57,15 @@
 
 @implementation AirFloatSwitch
 
+- (id)initWithFrame:(CGRect)frame {
+    
+    if ((self = [super initWithFrame:frame]))
+        [self awakeFromNib];
+    
+    return self;
+    
+}
+
 - (void)dealloc {
     
     [_backgroundImageView release];

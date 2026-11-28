@@ -57,6 +57,143 @@ NSString *const SettingsUpdatedNotification = @"SettingsUpdatedNotification";
 
 @implementation SettingsViewController
 
+- (UILabel *)settingsHeaderLabelWithText:(NSString *)text frame:(CGRect)frame {
+    
+    UILabel* label = [[UILabel alloc] initWithFrame:frame];
+    label.text = text;
+    label.font = [UIFont boldSystemFontOfSize:12];
+    label.textColor = [UIColor whiteColor];
+    label.backgroundColor = [UIColor clearColor];
+    label.opaque = NO;
+    label.userInteractionEnabled = NO;
+    return [label autorelease];
+    
+}
+
+- (UILabel *)settingsSwitchLabelWithText:(NSString *)text frame:(CGRect)frame {
+    
+    UILabel* label = [[UILabel alloc] initWithFrame:frame];
+    label.text = text;
+    label.font = [UIFont systemFontOfSize:13];
+    label.textColor = [UIColor whiteColor];
+    label.backgroundColor = [UIColor clearColor];
+    label.opaque = NO;
+    label.userInteractionEnabled = NO;
+    return [label autorelease];
+    
+}
+
+- (UIImageView *)settingsImageViewWithName:(NSString *)name frame:(CGRect)frame {
+    
+    UIImageView* imageView = [[UIImageView alloc] initWithImage:[UIImage imageNamed:name]];
+    imageView.frame = frame;
+    imageView.userInteractionEnabled = NO;
+    return [imageView autorelease];
+    
+}
+
+- (UITextField *)settingsTextFieldWithPlaceholder:(NSString *)placeholder frame:(CGRect)frame {
+    
+    UITextField* textField = [[UITextField alloc] initWithFrame:frame];
+    textField.placeholder = placeholder;
+    textField.font = [UIFont systemFontOfSize:13];
+    textField.borderStyle = UITextBorderStyleNone;
+    textField.backgroundColor = [UIColor clearColor];
+    textField.textColor = [UIColor whiteColor];
+    textField.delegate = self;
+    return [textField autorelease];
+    
+}
+
+- (UIButton *)settingsClearButtonWithFrame:(CGRect)frame {
+    
+    UIButton* button = [[UIButton alloc] initWithFrame:frame];
+    [button setImage:[UIImage imageNamed:@"SettingsInputClearButton.png"] forState:UIControlStateNormal];
+    [button addTarget:self action:@selector(clearButtonTouchedUpInside:) forControlEvents:UIControlEventTouchUpInside];
+    return [button autorelease];
+    
+}
+
+- (AirFloatSwitch *)settingsSwitchWithFrame:(CGRect)frame {
+    
+    AirFloatSwitch* airFloatSwitch = [[AirFloatSwitch alloc] initWithFrame:frame];
+    return [airFloatSwitch autorelease];
+    
+}
+
+- (void)loadView {
+    
+    UIScrollView* scrollView = [[UIScrollView alloc] initWithFrame:CGRectMake(0, 0, 320, 568)];
+    scrollView.contentSize = CGSizeMake(320, 358);
+    scrollView.multipleTouchEnabled = YES;
+    scrollView.delegate = self;
+    
+    UIView* contentView = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 320, 358)];
+    contentView.opaque = NO;
+    [scrollView addSubview:contentView];
+    
+    // Name group.
+    [contentView addSubview:[self settingsHeaderLabelWithText:@"NAME" frame:CGRectMake(19, 20, 42, 18)]];
+    [contentView addSubview:[self settingsImageViewWithName:@"SettingsGroupBackground.png" frame:CGRectMake(10, 40, 300, 50)]];
+    
+    self.nameFieldHighlightedBackground = [self settingsImageViewWithName:@"SettingsInputHighlightedBackground.png" frame:CGRectMake(20, 53, 280, 25)];
+    self.nameFieldHighlightedBackground.alpha = 0.0;
+    [contentView addSubview:self.nameFieldHighlightedBackground];
+    
+    [contentView addSubview:[self settingsImageViewWithName:@"SettingsInputBackground.png" frame:CGRectMake(20, 53, 280, 25)]];
+    
+    self.nameField = [self settingsTextFieldWithPlaceholder:@"AirFloat" frame:CGRectMake(28, 53, 252, 25)];
+    [contentView addSubview:self.nameField];
+    
+    self.nameClearButton = [self settingsClearButtonWithFrame:CGRectMake(281, 59, 13, 13)];
+    self.nameClearButton.hidden = YES;
+    [contentView addSubview:self.nameClearButton];
+    
+    // Authentication group.
+    [contentView addSubview:[self settingsHeaderLabelWithText:@"AUTHENTICATION" frame:CGRectMake(19, 106, 119, 18)]];
+    [contentView addSubview:[self settingsImageViewWithName:@"SettingsGroupBackground.png" frame:CGRectMake(10, 126, 300, 50)]];
+    
+    self.authenticationFieldHighlightedBackground = [self settingsImageViewWithName:@"SettingsInputHighlightedBackground.png" frame:CGRectMake(20, 139, 184, 25)];
+    self.authenticationFieldHighlightedBackground.alpha = 0.0;
+    [contentView addSubview:self.authenticationFieldHighlightedBackground];
+    
+    [contentView addSubview:[self settingsImageViewWithName:@"SettingsInputBackground.png" frame:CGRectMake(20, 139, 184, 25)]];
+    
+    self.authenticationField = [self settingsTextFieldWithPlaceholder:@"Password" frame:CGRectMake(28, 139, 155, 25)];
+    [contentView addSubview:self.authenticationField];
+    
+    self.authenticationClearButton = [self settingsClearButtonWithFrame:CGRectMake(184, 145, 13, 13)];
+    self.authenticationClearButton.hidden = YES;
+    [contentView addSubview:self.authenticationClearButton];
+    
+    self.authenticationEnabledSwitch = [self settingsSwitchWithFrame:CGRectMake(212, 139, 88, 25)];
+    [contentView addSubview:self.authenticationEnabledSwitch];
+    
+    // Screen group.
+    [contentView addSubview:[self settingsHeaderLabelWithText:@"SCREEN" frame:CGRectMake(19, 192, 119, 18)]];
+    [contentView addSubview:[self settingsImageViewWithName:@"SettingsGroupBackground.png" frame:CGRectMake(10, 212, 300, 118)]];
+    
+    self.keepScreenLitSwitch = [self settingsSwitchWithFrame:CGRectMake(212, 225, 88, 25)];
+    [contentView addSubview:self.keepScreenLitSwitch];
+    [contentView addSubview:[self settingsSwitchLabelWithText:@"Keep screen lit" frame:CGRectMake(20, 230, 186, 18)]];
+    
+    self.keepScreenLitOnlyWhenReceivingSwitch = [self settingsSwitchWithFrame:CGRectMake(212, 257, 88, 25)];
+    [contentView addSubview:self.keepScreenLitOnlyWhenReceivingSwitch];
+    self.keepScreenLitOnlyWhenReceivingLabel = [self settingsSwitchLabelWithText:@"Only while receiving" frame:CGRectMake(20, 262, 186, 18)];
+    [contentView addSubview:self.keepScreenLitOnlyWhenReceivingLabel];
+    
+    self.keepScreenLitOnlyWhenConnectedToPowerSwitch = [self settingsSwitchWithFrame:CGRectMake(212, 289, 88, 25)];
+    [contentView addSubview:self.keepScreenLitOnlyWhenConnectedToPowerSwitch];
+    self.keepScreenLitOnlyWhenConnectedToPowerLabel = [self settingsSwitchLabelWithText:@"Only when charging or full" frame:CGRectMake(20, 294, 186, 18)];
+    [contentView addSubview:self.keepScreenLitOnlyWhenConnectedToPowerLabel];
+    
+    self.view = scrollView;
+    
+    [contentView release];
+    [scrollView release];
+    
+}
+
 - (void)viewDidLoad {
     
     [super viewDidLoad];

@@ -38,6 +38,28 @@
 
 @implementation SupportViewController
 
+- (void)loadView {
+    
+    UIView* view = [[UIView alloc] initWithFrame:CGRectMake(0, 0, 320, 568)];
+    view.backgroundColor = [UIColor blackColor];
+    view.opaque = NO;
+    
+    UIWebView* webView = [[UIWebView alloc] initWithFrame:view.bounds];
+    webView.backgroundColor = [UIColor blackColor];
+    webView.opaque = NO;
+    webView.dataDetectorTypes = UIDataDetectorTypePhoneNumber;
+    webView.delegate = self;
+    webView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [view addSubview:webView];
+    
+    self.view = view;
+    self.webView = webView;
+    
+    [webView release];
+    [view release];
+    
+}
+
 - (void)viewDidLoad {
     
     [super viewDidLoad];

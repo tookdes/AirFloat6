@@ -35,6 +35,9 @@
 #import "UIImage+AirFloatAdditions.h"
 #import "AirFloatAppDelegate.h"
 #import "AirFloatAdView.h"
+#import "AirFloatBarButton.h"
+#import "AirFloatScrollingLabel.h"
+#import "AirFloatReflectionView.h"
 #import "SupportViewController.h"
 #import "SettingsViewController.h"
 #import "AppViewController.h"
@@ -81,8 +84,8 @@ static int backgroundTaskCount = 0;
 static BOOL clientIsStreaming = false;
 static BOOL recordingUIActive = false;
 
-UIBackgroundTaskIdentifier backgroundTask = UIBackgroundTaskInvalid;
-UIBackgroundTaskIdentifier helperBackgroundTask = UIBackgroundTaskInvalid;
+UIBackgroundTaskIdentifier backgroundTask = 0;
+UIBackgroundTaskIdentifier helperBackgroundTask = 0;
 
 void dacpClientControlsBecameAvailable(dacp_client_p client, void* ctx) {
     
@@ -255,6 +258,153 @@ void newServerSession(raop_server_p server, raop_session_p new_session, void* ct
 }
 
 @implementation AppViewController
+
+- (void)loadView {
+    
+    CGRect screenBounds = [[UIScreen mainScreen] bounds];
+    
+    UIView* view = [[UIView alloc] initWithFrame:screenBounds];
+    view.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    view.backgroundColor = [UIColor colorWithWhite:0.1046811996 alpha:1.0];
+    
+    UIView* containerView = [[UIView alloc] initWithFrame:view.bounds];
+    containerView.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    [view addSubview:containerView];
+    self.containerView = containerView;
+    
+    // Malfunction indicator.
+    UIImageView* malfunctionImageView = [[UIImageView alloc] initWithImage:[UIImage imageNamed:@"Malfunction.png"]];
+    malfunctionImageView.frame = CGRectMake(97, 200, 126, 112);
+    malfunctionImageView.contentMode = UIViewContentModeCenter;
+    malfunctionImageView.clipsToBounds = YES;
+    malfunctionImageView.opaque = NO;
+    [containerView addSubview:malfunctionImageView];
+    [malfunctionImageView release];
+    
+    // Artwork reflection container.
+    AirFloatReflectionView* reflectionView = [[AirFloatReflectionView alloc] initWithFrame:CGRectMake(0, 48, 320, 405)];
+    reflectionView.backgroundColor = [UIColor blackColor];
+    reflectionView.opaque = NO;
+    [containerView addSubview:reflectionView];
+    [reflectionView release];
+    
+    // Ad view.
+    self.adView = [[[AirFloatAdView alloc] initWithFrame:CGRectMake(0, 0, 320, 405)] autorelease];
+    self.adView.backgroundColor = [UIColor colorWithWhite:0.1 alpha:1.0];
+    self.adView.clipsToBounds = YES;
+    [reflectionView addSubview:self.adView];
+    
+    // Artwork image view.
+    self.artworkImageView = [[[UIImageView alloc] initWithFrame:CGRectMake(0, 48, 320, 357)] autorelease];
+    self.artworkImageView.image = [UIImage imageNamed:@"NoArtwork.png"];
+    self.artworkImageView.contentMode = UIViewContentModeScaleAspectFill;
+    self.artworkImageView.clipsToBounds = YES;
+    self.artworkImageView.userInteractionEnabled = NO;
+    self.artworkImageView.alpha = 0.0;
+    [reflectionView addSubview:self.artworkImageView];
+    
+    // Overlaid view container.
+    self.overlaidViewContainer = [[[UIView alloc] initWithFrame:CGRectMake(0, 0, 320, 405)] autorelease];
+    self.overlaidViewContainer.backgroundColor = [UIColor colorWithWhite:0.8 alpha:1.0];
+    self.overlaidViewContainer.alpha = 0.0;
+    [reflectionView addSubview:self.overlaidViewContainer];
+    
+    // Top bar.
+    self.topView = [[[UIView alloc] initWithFrame:CGRectMake(0, 0, 320, 48)] autorelease];
+    [containerView addSubview:self.topView];
+    
+    UIImageView* topBarBackground = [[UIImageView alloc] initWithImage:[UIImage imageNamed:@"TopBar.png"]];
+    topBarBackground.frame = CGRectMake(0, 0, 320, 48);
+    topBarBackground.contentMode = UIViewContentModeTop;
+    topBarBackground.opaque = NO;
+    [self.topView addSubview:topBarBackground];
+    [topBarBackground release];
+    
+    self.trackTitelLabel = [[[AirFloatScrollingLabel alloc] initWithFrame:CGRectMake(10, 5, 300, 21)] autorelease];
+    self.trackTitelLabel.text = @"Track Title";
+    self.trackTitelLabel.font = [UIFont boldSystemFontOfSize:15];
+    self.trackTitelLabel.textColor = [UIColor whiteColor];
+    self.trackTitelLabel.textAlignment = UITextAlignmentCenter;
+    self.trackTitelLabel.minimumFontSize = 10;
+    self.trackTitelLabel.backgroundColor = [UIColor clearColor];
+    self.trackTitelLabel.opaque = NO;
+    self.trackTitelLabel.alpha = 0.0;
+    self.trackTitelLabel.userInteractionEnabled = NO;
+    [self.topView addSubview:self.trackTitelLabel];
+    
+    self.artistNameLabel = [[[AirFloatScrollingLabel alloc] initWithFrame:CGRectMake(10, 22, 300, 21)] autorelease];
+    self.artistNameLabel.text = @"Artist Name";
+    self.artistNameLabel.font = [UIFont systemFontOfSize:12];
+    self.artistNameLabel.textColor = [UIColor whiteColor];
+    self.artistNameLabel.textAlignment = UITextAlignmentCenter;
+    self.artistNameLabel.minimumFontSize = 10;
+    self.artistNameLabel.backgroundColor = [UIColor clearColor];
+    self.artistNameLabel.opaque = NO;
+    self.artistNameLabel.alpha = 0.0;
+    self.artistNameLabel.userInteractionEnabled = NO;
+    [self.topView addSubview:self.artistNameLabel];
+    
+    self.settingsButton = [[[AirFloatBarButton alloc] initWithFrame:CGRectMake(10, 9, 61, 30)] autorelease];
+    [self.settingsButton setTitle:@"Settings" forState:UIControlStateNormal];
+    self.settingsButton.titleLabel.font = [UIFont boldSystemFontOfSize:12];
+    [self.settingsButton addTarget:self action:@selector(settingsButtonTouchUpInside:) forControlEvents:UIControlEventTouchUpInside];
+    [self.topView addSubview:self.settingsButton];
+    
+    self.supportButton = [[[AirFloatBarButton alloc] initWithFrame:CGRectMake(250, 9, 61, 30)] autorelease];
+    [self.supportButton setTitle:@"Support" forState:UIControlStateNormal];
+    self.supportButton.titleLabel.font = [UIFont boldSystemFontOfSize:12];
+    [self.supportButton addTarget:self action:@selector(supportButtonTouchUpInside:) forControlEvents:UIControlEventTouchUpInside];
+    [self.topView addSubview:self.supportButton];
+    
+    // Bottom bar.
+    UIView* bottomBarContainer = [[UIView alloc] initWithFrame:CGRectMake(0, 452, 320, 96)];
+    [containerView addSubview:bottomBarContainer];
+    [bottomBarContainer release];
+    
+    UIImageView* bottomImageView = [[UIImageView alloc] initWithFrame:CGRectMake(0, 0, 320, 96)];
+    bottomImageView.image = [UIImage imageNamed:@"BottomBar.png"];
+    bottomImageView.contentMode = UIViewContentModeCenter;
+    self.bottomView = bottomImageView;
+    [bottomBarContainer addSubview:bottomImageView];
+    [bottomImageView release];
+    
+    UIView* controlContainer = [[UIView alloc] initWithFrame:CGRectMake(61, 15, 197, 67)];
+    controlContainer.backgroundColor = [UIColor blackColor];
+    controlContainer.opaque = NO;
+    [bottomBarContainer addSubview:controlContainer];
+    [controlContainer release];
+    
+    UIButton* prevButton = [[UIButton alloc] initWithFrame:CGRectMake(20, 20, 31, 27)];
+    [prevButton setImage:[UIImage imageNamed:@"Prev.png"] forState:UIControlStateNormal];
+    prevButton.contentMode = UIViewContentModeCenter;
+    prevButton.showsTouchWhenHighlighted = YES;
+    [prevButton addTarget:self action:@selector(playPrevious:) forControlEvents:UIControlEventTouchUpInside];
+    [controlContainer addSubview:prevButton];
+    [prevButton release];
+    
+    self.playButton = [[[UIButton alloc] initWithFrame:CGRectMake(83, 20, 30, 27)] autorelease];
+    [self.playButton setImage:[UIImage imageNamed:@"Play.png"] forState:UIControlStateNormal];
+    self.playButton.contentMode = UIViewContentModeCenter;
+    self.playButton.showsTouchWhenHighlighted = YES;
+    [self.playButton addTarget:self action:@selector(playPause:) forControlEvents:UIControlEventTouchUpInside];
+    [controlContainer addSubview:self.playButton];
+    
+    UIButton* nextButton = [[UIButton alloc] initWithFrame:CGRectMake(146, 20, 31, 27)];
+    [nextButton setImage:[UIImage imageNamed:@"Next.png"] forState:UIControlStateNormal];
+    nextButton.contentMode = UIViewContentModeCenter;
+    nextButton.showsTouchWhenHighlighted = YES;
+    [nextButton addTarget:self action:@selector(playNext:) forControlEvents:UIControlEventTouchUpInside];
+    [controlContainer addSubview:nextButton];
+    [nextButton release];
+    
+    self.controlButtons = [NSArray arrayWithObjects:self.playButton, prevButton, nextButton, nil];
+    
+    self.view = view;
+    
+    [containerView release];
+    [view release];
+    
+}
 
 - (int)getBackgroundTaskCount {
     return backgroundTaskCount;
