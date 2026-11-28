@@ -164,7 +164,7 @@ def build(name, base, env, sdk, log, jobs):
             'libgcrypt': ['--with-libgpg-error-prefix=' + str(prefix), '--disable-doc',
                           '--disable-asm', '--disable-jent-support', '--disable-padlock-support'],
             'shairport-sync': ['--with-os=darwin', '--with-airplay-2', '--with-ssl=mbedtls',
-                '--with-dns_sd', '--with-dummy', '--with-metadata', '--with-ffmpeg',
+                '--with-dns_sd', '--with-coreaudio', '--with-dummy', '--with-metadata', '--with-ffmpeg',
                 '--without-soxr', '--without-libdaemon', '--sysconfdir=/var/mobile/Library/AirFloat'],
         }[name]
         # Static mbedTLS dependency order is significant to configure link probes.

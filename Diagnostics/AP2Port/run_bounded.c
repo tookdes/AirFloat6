@@ -12,7 +12,7 @@ static void stop(int signal_number) { (void)signal_number; stopped = 1; }
 int main(int argc, char **argv) {
   if (argc < 3) return 2;
   char *end; long seconds = strtol(argv[1], &end, 10);
-  if (*end || seconds < 1 || seconds > 120) return 2;
+  if (*end || seconds < 1 || seconds > 900) return 2;
   signal(SIGTERM, stop); signal(SIGINT, stop);
   pid_t child = fork();
   if (child < 0) return 2;

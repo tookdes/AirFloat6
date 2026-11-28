@@ -12,9 +12,10 @@ from build_stage_b_probes import probe_inputs
 LIBRARIES = ['libmbedtls.a', 'libmbedx509.a', 'libmbedcrypto.a', 'libpopt.a',
              'libconfig.a', 'libplist-2.0.a', 'libsodium.a', 'libgpg-error.a',
              'libgcrypt.a', 'libavutil.a', 'libavcodec.a', 'libavformat.a', 'libswresample.a']
-PROGRAMS = ['nqptp', 'shairport-sync', 'af6-dependency-smoke', 'af6-nqptp-smoke', 'af6-run-bounded']
+PROGRAMS = ['nqptp', 'shairport-sync', 'af6-dependency-smoke', 'af6-nqptp-smoke', 'af6-run-bounded', 'af6-socket-smoke']
 FORBIDDEN = re.compile(r'_(?:clock_gettime(?:_nsec_np)?|getentropy|getrandom|aligned_alloc|memset_s|'
-                       r'explicit_bzero|os_unfair_lock_\w+|mach_continuous_time)\b|'
+                       r'explicit_bzero|os_unfair_lock_\w+|mach_continuous_time|'
+                       r'AudioObjectGetPropertyData|AudioConvertHostTimeToNanos|AudioGetCurrentHostTime)\b|'
                        r'___(?:atomic_\w+|chkstk_darwin)\b')
 
 
@@ -83,7 +84,7 @@ def audit(base):
                 allowed = {'/usr/lib/libSystem.B.dylib', '/usr/lib/libgcc_s.1.dylib',
                            '/usr/lib/libdns_sd.dylib', '/usr/lib/libz.1.dylib', '/usr/lib/libiconv.2.dylib'}
                 allowed.update('/System/Library/Frameworks/' + n + '.framework/' + n
-                               for n in ['CoreFoundation', 'CoreMedia', 'CoreVideo'])
+                               for n in ['AudioToolbox', 'CoreAudio', 'CoreFoundation', 'CoreMedia', 'CoreVideo'])
                 if any(dep not in allowed for dep in deps):
                     entry['errors'].append('unexpected dynamic dependency')
         results.append(entry)

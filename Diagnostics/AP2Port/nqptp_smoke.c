@@ -14,7 +14,7 @@
 int main(int argc, char **argv) {
   if (getuid() == 0) return 1;
   if (argc == 3 && strcmp(argv[1], "--check-absent") == 0 &&
-      strncmp(argv[2], "/af6b-", 6) == 0) {
+      (strncmp(argv[2], "/af6b-", 6) == 0 || strncmp(argv[2], "/af6c-", 6) == 0)) {
     int fd = shm_open(argv[2], O_RDONLY, 0);
     if (fd >= 0) { close(fd); return 5; }
     if (errno != ENOENT) return 6;

@@ -22,10 +22,13 @@ static pthread_once_t af6_timebase_once = PTHREAD_ONCE_INIT;
 static void af6_init_timebase(void) {
   if (mach_timebase_info(&af6_timebase) != KERN_SUCCESS) abort();
 }
+static inline int af6_mach_ticks_to_ns(uint64_t ticks, uint64_t *ns) {
+  if (pthread_once(&af6_timebase_once, af6_init_timebase)) return EIO;
+  return af6_ticks_to_ns(ticks, af6_timebase.numer, af6_timebase.denom, ns);
+}
 static inline uint64_t af6_mach_now_ns(void) {
   uint64_t ns;
-  if (pthread_once(&af6_timebase_once, af6_init_timebase) ||
-      af6_ticks_to_ns(mach_absolute_time(), af6_timebase.numer, af6_timebase.denom, &ns))
+  if (af6_mach_ticks_to_ns(mach_absolute_time(), &ns))
     abort();
   return ns;
 }

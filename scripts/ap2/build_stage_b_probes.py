@@ -29,6 +29,7 @@ def build_probes(base):
                                ['-lmbedtls', '-lmbedx509', '-lmbedcrypto']),
         'af6-nqptp-smoke': ('nqptp_smoke.c', []),
         'af6-run-bounded': ('run_bounded.c', []),
+        'af6-socket-smoke': ('socket_smoke.c', []),
     }
     receipts = base / 'receipts'; receipts.mkdir(exist_ok=True)
     record = receipts / 'probes.json'; record.unlink(missing_ok=True)

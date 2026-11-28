@@ -138,3 +138,292 @@
                        debug(1, "Error %d deleting cover art file \"%s\".", errno, dir->d_name);
                      }
                    }
+--- a/audio_coreaudio.c
++++ b/audio_coreaudio.c
+@@ -1,3 +1,6 @@
++#ifdef CONFIG_AIRFLOAT_IOS6
++#include "af6_remoteio.h"
++#else
+ /*
+  * CoreAudio Backend (macOS). This file is part of Shairport Sync.
+  * Copyright (c) 2026 the Shairport Sync contributors
+@@ -419,3 +422,5 @@
+                                 .volume = NULL,
+                                 .parameters = NULL,
+                                 .mute = NULL};
++
++#endif
+--- a/rtsp.c
++++ b/rtsp.c
+@@ -1,3 +1,6 @@
++#ifdef CONFIG_AIRFLOAT_IOS6
++#include "af6_evidence.h"
++#endif
+ /*
+  * RTSP protocol handler. This file is part of Shairport Sync
+  * Copyright (c) James Laird 2013
+@@ -1755,6 +1758,9 @@
+ }
+ 
+ void handle_pair_verify(rtsp_conn_info *conn, rtsp_message *req, rtsp_message *resp) {
++#ifdef CONFIG_AIRFLOAT_IOS6
++  debug(1, "AF6_PAIR verify connection=%d", conn->connection_number);
++#endif
+   // try to pick up the stages
+   uint8_t *b = (uint8_t *)req->content;
+   char mstage = '-';
+@@ -1815,6 +1821,9 @@
+ }
+ 
+ void handle_pair_pin_start(rtsp_conn_info *conn, rtsp_message *req, rtsp_message *resp) {
++#ifdef CONFIG_AIRFLOAT_IOS6
++  debug(1, "AF6_PAIR pin-start connection=%d", conn->connection_number);
++#endif
+   debug(4, "Connection %d from \"%s\": handle_pair_pin_start, Content-Length %d",
+         conn->connection_number, conn->ap2_client_name, req->contentlength);
+   debug_log_rtsp_message_conn(conn, 4, "handle_pair_pin_start", req);
+@@ -1830,6 +1839,9 @@
+ }
+ 
+ void handle_pair_setup(rtsp_conn_info *conn, rtsp_message *req, rtsp_message *resp) {
++#ifdef CONFIG_AIRFLOAT_IOS6
++  debug(1, "AF6_PAIR setup connection=%d", conn->connection_number);
++#endif
+   debug(4, "Connection %d from \"%s\": handle_pair_setup, Content-Length %d",
+         conn->connection_number, conn->ap2_client_name, req->contentlength);
+   debug_log_rtsp_message_conn(conn, 4, "pair-setup request", req);
+@@ -1882,6 +1894,9 @@
+       goto out;
+     }
+     conn->ap2_pairing_context.event_cipher_bundle.description = strdup("Event Stream");
++#ifdef CONFIG_AIRFLOAT_IOS6
++    af6_evidence_event(AF6_AUTH, conn->connection_number, 1);
++#endif
+   }
+ 
+ out:
+--- a/player.c
++++ b/player.c
+@@ -1,3 +1,6 @@
++#ifdef CONFIG_AIRFLOAT_IOS6
++#include "af6_evidence.h"
++#endif
+ /*
+  * Slave-clocked ALAC stream player. This file is part of Shairport.
+  * Copyright (c) James Laird 2011, 2013
+@@ -1331,6 +1334,12 @@
+           debug(1, "Can't allocate an AVFrame!");
+         } else {
+           ret = avcodec_receive_frame(conn->codec_context, decoded_frame);
++#ifdef CONFIG_AIRFLOAT_IOS6
++          if (ret == 0 && conn->airplay_stream_category == ptp_stream)
++            af6_evidence_event(AF6_DECODE, conn->connection_number, decoded_frame->nb_samples);
++          else if (ret == 0)
++            af6_evidence_event(AF6_CLASSIC, conn->connection_number, decoded_frame->nb_samples);
++#endif
+ 
+           if (ret < 0) {
+             av_frame_free(&decoded_frame);
+--- a/rtp.c
++++ b/rtp.c
+@@ -1,3 +1,7 @@
++#ifdef CONFIG_AIRFLOAT_IOS6
++#include "af6_evidence.h"
++#include "af6_socket.h"
++#endif
+ /*
+  * Apple RTP protocol handler. This file is part of Shairport.
+  * Copyright (c) James Laird 2013
+@@ -1661,6 +1665,10 @@
+       if (response != 0) {
+         debug(3, "Error decrypting an audio packet.");
+       }
++#ifdef CONFIG_AIRFLOAT_IOS6
++      if (response == 0 && new_payload_length > 0)
++        af6_evidence_event(AF6_DECRYPT, conn->connection_number, 1);
++#endif
+       // now pass it in to the regular processing chain
+ 
+       unsigned long long max_int = INT_MAX; // put in the right format
+@@ -1700,8 +1708,17 @@
+     socklen_t from_sock_addr_length = sizeof(SOCKADDR);
+     memset(&from_sock_addr, 0, sizeof(SOCKADDR));
+ 
++#ifdef CONFIG_AIRFLOAT_IOS6
++    nread = af6_recvfrom_cancellable(conn->ap2_control_socket, packet, sizeof(packet),
++        (struct sockaddr *)&from_sock_addr, &from_sock_addr_length, 7000);
++    if (nread < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR) {
++      debug(1, "Connection %d: AP2 control socket failed (%d); exiting receiver.", conn->connection_number, errno);
++      break;
++    }
++#else
+     nread = recvfrom(conn->ap2_control_socket, packet, sizeof(packet), 0,
+                      (struct sockaddr *)&from_sock_addr, &from_sock_addr_length);
++#endif
+     uint64_t time_now = get_absolute_time_in_ns();
+     int64_t time_since_start = time_now - start_time;
+ 
+@@ -1876,7 +1893,15 @@
+   int32_t last_seqno = -1;
+   ssize_t nread;
+   while (1) {
++#ifdef CONFIG_AIRFLOAT_IOS6
++    nread = af6_recvfrom_cancellable(conn->realtime_audio_socket, packet, sizeof(packet), NULL, NULL, 0);
++    if (nread < 0) {
++      debug(1, "Connection %d: realtime audio socket failed (%d); exiting receiver.", conn->connection_number, errno);
++      break;
++    }
++#else
+     nread = recv(conn->realtime_audio_socket, packet, sizeof(packet), 0);
++#endif
+ 
+     if (nread > 36) { // 36 is the 12-byte header and and 24-byte footer
+       if ((config.diagnostic_drop_packet_fraction == 0.0) ||
+@@ -1922,10 +1947,10 @@
+         debug(3, "Realtime Audio Receiver -- dropping a packet.");
+       }
+     } else {
+-      debug(1, "Realtime Audio Receiver -- error receiving a packet.");
+-    }
+-  }
+-  pthread_cleanup_pop(0); // don't execute anything here.
++      debug(3, "Realtime Audio Receiver -- short datagram (%zd bytes) dropped.", nread);
++    }
++  }
++  pthread_cleanup_pop(1); // release this receiver's socket on a normal error exit too.
+   pthread_exit(NULL);
+ }
+ 
+--- a/ap2_buffered_audio_processor.c
++++ b/ap2_buffered_audio_processor.c
+@@ -1,3 +1,6 @@
++#ifdef CONFIG_AIRFLOAT_IOS6
++#include "af6_evidence.h"
++#endif
+ /*
+  * AirPlay 2 Buffered Audio Processor. This file is part of Shairport Sync
+  * Copyright (c) Mike Brady 2025
+@@ -634,6 +637,9 @@
+                   }
+ 
+                   if ((response == 0) && (new_payload_length > 0)) {
++#ifdef CONFIG_AIRFLOAT_IOS6
++                    af6_evidence_event(AF6_DECRYPT, conn->connection_number, 1);
++#endif
+                     // now we have the deciphered block, so send it to the player if we can
+                     payload_length = new_payload_length;
+ 
+@@ -782,6 +788,12 @@
+         }
+       }
+     }
++#ifdef CONFIG_AIRFLOAT_IOS6
++    /* A paused buffered stream can have no read/decode work at all. Without
++     * this cancellation point it spins and teardown can hang in pthread_join. */
++    pthread_testcancel();
++    if (!play_enabled) usleep(10000);
++#endif
+   } while (finished == 0);
+   // debug(1, "Connection %d: rtp_buffered_audio_processor PID %d exiting", conn->connection_number,
+   //       syscall(SYS_gettid));
+--- a/ptp-utilities.c
++++ b/ptp-utilities.c
+@@ -1,3 +1,6 @@
++#ifdef CONFIG_AIRFLOAT_IOS6
++#include "af6_evidence.h"
++#endif
+ /*
+  * This file is part of Shairport Sync.
+  * Copyright (c) Mike Brady 2020--2025
+@@ -138,6 +141,9 @@
+     if (nqptp_data.version == NQPTP_SHM_STRUCTURES_VERSION) {
+       // assuming a clock id can not be zero
+       if (nqptp_data.main.master_clock_id != 0) {
++#ifdef CONFIG_AIRFLOAT_IOS6
++        af6_evidence_clock(nqptp_data.main.master_clock_id, nqptp_data.main.local_time);
++#endif
+         if (actual_clock_id != NULL)
+           *actual_clock_id = nqptp_data.main.master_clock_id;
+         if (time_of_sample != NULL)
+--- a/utilities/buffered_read.c
++++ b/utilities/buffered_read.c
+@@ -27,6 +27,9 @@
+  * OTHER DEALINGS IN THE SOFTWARE.
+  */
+ 
++#ifdef CONFIG_AIRFLOAT_IOS6
++#include "af6_socket.h"
++#endif
+ #include "buffered_read.h"
+ #include "common.h"
+ #include <pthread.h>
+@@ -109,7 +112,20 @@
+   memset(&remote_addr, 0, sizeof(remote_addr));
+   socklen_t addr_size = sizeof(remote_addr);
+   int finished = 0;
++#ifdef CONFIG_AIRFLOAT_IOS6
++  int fd = af6_accept_cancellable(descriptor->sock_fd, (struct sockaddr *)&remote_addr, &addr_size);
++  if (fd < 0) {
++    if (pthread_mutex_lock(&descriptor->mutex) == 0) {
++      descriptor->error_code = errno;
++      pthread_cond_signal(&descriptor->not_empty_cv);
++      pthread_mutex_unlock(&descriptor->mutex);
++    }
++    pthread_cleanup_pop(1);
++    pthread_exit(NULL);
++  }
++#else
+   int fd = accept(descriptor->sock_fd, (struct sockaddr *)&remote_addr, &addr_size);
++#endif
+   // debug(1, "buffered_tcp_reader: the client has opened a buffered audio link.");
+   // intptr_t pfd = fd;
+   pthread_cleanup_push(socket_cleanup, (void *)&fd);
+@@ -147,7 +163,11 @@
+     // do the read
+     if (descriptor->buffer_occupancy == 0)
+       debug(4, "recv of up to %zd bytes with an buffer empty.", bytes_to_request);
++#ifdef CONFIG_AIRFLOAT_IOS6
++    nread = af6_recv_cancellable(fd, descriptor->eoq, bytes_to_request, 0);
++#else
+     nread = recv(fd, descriptor->eoq, bytes_to_request, 0);
++#endif
+     // debug(1, "Received %zu bytes for a buffer size of %zd bytes.",nread, descriptor->buffer_occupancy + nread);
+     if (pthread_mutex_lock(&descriptor->mutex) != 0)
+       debug(1, "problem with not empty mutex");
+@@ -158,6 +178,10 @@
+       debug(1, "error in buffered_tcp_reader %d: \"%s\". Could not recv a packet.", errno,
+             errorstring);
+       descriptor->error_code = errno;
++#ifdef CONFIG_AIRFLOAT_IOS6
++      if (errno != EINTR && errno != EAGAIN && errno != EWOULDBLOCK)
++        finished = 1;
++#endif
+     } else if (nread == 0) {
+       descriptor->closed = 1;
+       debug(2,
+--- a/ap2_event_receiver.c
++++ b/ap2_event_receiver.c
+@@ -24,6 +24,9 @@
+  * OTHER DEALINGS IN THE SOFTWARE.
+  */
+ 
++#ifdef CONFIG_AIRFLOAT_IOS6
++#include "af6_socket.h"
++#endif
+ #include "ap2_event_receiver.h"
+ #include "common.h"
+ #include "player.h"
+@@ -188,8 +191,13 @@
+ 
+   pthread_mutex_lock(&conn->event_sender_mutex);
+   pthread_cleanup_push(mutex_unlock, &conn->event_sender_mutex);
++#ifdef CONFIG_AIRFLOAT_IOS6
+   conn->event_channel_fd =
++      af6_accept_cancellable(conn->event_socket, (struct sockaddr *)&remote_addr, &addr_size);
++#else
++  conn->event_channel_fd =
+       eintr_checked_accept(conn->event_socket, (struct sockaddr *)&remote_addr, &addr_size);
++#endif
+   pthread_cleanup_pop(1); // unlock the mutex
+   if (conn->event_channel_fd > 0) {
+     debug(2,
