@@ -1,0 +1,17 @@
+--- a/library/platform_util.c
++++ b/library/platform_util.c
+@@ -219,7 +219,13 @@
+ #include <unistd.h>
+ #endif
+ 
+-#if (defined(_POSIX_VERSION) && _POSIX_VERSION >= 199309L) || defined(__HAIKU__)
++#if defined(CONFIG_AIRFLOAT_IOS6)
++#include "af6_clock.h"
++mbedtls_ms_time_t mbedtls_ms_time(void)
++{
++    return (mbedtls_ms_time_t) (af6_mach_now_ns() / 1000000ULL);
++}
++#elif (defined(_POSIX_VERSION) && _POSIX_VERSION >= 199309L) || defined(__HAIKU__)
+ mbedtls_ms_time_t mbedtls_ms_time(void)
+ {
+     int ret;

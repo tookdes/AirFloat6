@@ -1,0 +1,37 @@
+--- a/src/fips.c
++++ b/src/fips.c
+@@ -74,7 +74,33 @@
+   unsigned int flags_reject_non_fips;
+ };
+ 
+-#ifdef HAVE_GCC_STORAGE_CLASS__THREAD
++#if defined(CONFIG_AIRFLOAT_IOS6)
++/* iOS 6 has pthread TLS, but no Darwin __thread runtime (introduced in iOS 8).
++ * Preserve the per-thread FIPS flags rather than silently sharing one context. */
++#include <pthread.h>
++static pthread_key_t af6_context_key;
++static pthread_once_t af6_context_once = PTHREAD_ONCE_INIT;
++static void af6_context_key_init (void)
++{
++  if (pthread_key_create (&af6_context_key, free)) abort ();
++}
++static struct gcry_thread_context *af6_thread_context (void)
++{
++  struct gcry_thread_context *context;
++  if (pthread_once (&af6_context_once, af6_context_key_init)) abort ();
++  context = pthread_getspecific (af6_context_key);
++  if (!context)
++    {
++      context = calloc (1, sizeof (*context));
++      if (!context) abort ();
++      context->flags_reject_non_fips = GCRY_FIPS_FLAG_REJECT_DEFAULT;
++      if (pthread_setspecific (af6_context_key, context))
++        { free (context); abort (); }
++    }
++  return context;
++}
++#define the_tc (*af6_thread_context ())
++#elif defined(HAVE_GCC_STORAGE_CLASS__THREAD)
+ static __thread struct gcry_thread_context the_tc = {
+   0, GCRY_FIPS_FLAG_REJECT_DEFAULT
+ };

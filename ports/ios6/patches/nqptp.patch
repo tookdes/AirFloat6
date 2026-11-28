@@ -1,0 +1,163 @@
+--- a/general-utilities.c
++++ b/general-utilities.c
+@@ -19,6 +19,9 @@
+ 
+ #include "general-utilities.h"
+ #include "debug.h"
++#ifdef CONFIG_AIRFLOAT_IOS6
++#include "af6_clock.h"
++#endif
+ #include <arpa/inet.h> // ntohl etc.
+ #include <string.h>    // memcpy
+ #include <sys/stat.h>  // fstat
+@@ -81,6 +84,9 @@
+ 
+ /*
+ uint64_t get_time_now() {
++#ifdef CONFIG_AIRFLOAT_IOS6
++  return af6_mach_now_ns();
++#else
+   struct timespec tn;
+ #ifdef CLOCK_MONOTONIC_RAW
+   clock_gettime(CLOCK_MONOTONIC_RAW, &tn);
+@@ -91,6 +97,9 @@
+ }
+ */
+ uint64_t get_time_now() {
++#ifdef CONFIG_AIRFLOAT_IOS6
++  return af6_mach_now_ns();
++#else
+   struct timespec tn;
+ #if defined(CONFIG_FOR_DARWIN)
+   clock_gettime(CLOCK_UPTIME_RAW, &tn);
+@@ -100,6 +109,7 @@
+   clock_gettime(CLOCK_MONOTONIC, &tn);
+ #endif
+   return (uint64_t)tn.tv_sec * 1000000000u + (uint64_t)tn.tv_nsec;
++#endif
+ }
+ 
+ int shm_ftruncate(int fd, off_t length) {
+--- a/debug.c
++++ b/debug.c
+@@ -26,6 +26,7 @@
+ #include <stdlib.h>
+ #include <string.h>
+ #include <syslog.h>
++#include <sys/time.h>
+ 
+ int debuglev = 0;
+ int debugger_show_elapsed_time = 0;
+@@ -40,6 +41,11 @@
+ 
+ uint64_t get_absolute_time_in_ns() {
+   uint64_t time_now_ns;
++#ifdef CONFIG_AIRFLOAT_IOS6
++  struct timeval tv;
++  if (gettimeofday(&tv, NULL)) abort();
++  return (uint64_t)tv.tv_sec * 1000000000ULL + (uint64_t)tv.tv_usec * 1000ULL;
++#else
+   struct timespec tn;
+   // CLOCK_REALTIME because PTP uses it.
+   clock_gettime(CLOCK_REALTIME, &tn);
+@@ -48,6 +54,7 @@
+   uint64_t tnjnsec = tn.tv_nsec;
+   time_now_ns = tnnsec + tnjnsec;
+   return time_now_ns;
++#endif
+ }
+ 
+ void debug_init(int level, int show_elapsed_time, int show_relative_time, int show_file_and_line) {
+--- a/nqptp.c
++++ b/nqptp.c
+@@ -45,6 +45,8 @@
+ 
+ #include <signal.h> // SIGTERM and stuff like that
+ 
++#include <pwd.h>
++#include <grp.h>
+ #include <netdb.h>
+ #include <sys/socket.h>
+ 
+@@ -59,7 +61,7 @@
+ #include <pwd.h>
+ #endif
+ 
+-#if defined(CONFIG_FOR_DARWIN) && defined(SO_TIMESTAMP_MONOTONIC) && defined(SCM_TIMESTAMP_MONOTONIC)
++#if defined(CONFIG_FOR_DARWIN) && defined(SO_TIMESTAMP_MONOTONIC) && defined(SCM_TIMESTAMP_MONOTONIC) && !defined(CONFIG_AIRFLOAT_IOS6)
+ #include <mach/mach_time.h>
+ #define NQPTP_KERNEL_RX_STAMPS 1
+ 
+@@ -113,7 +115,7 @@
+ }
+ */
+ 
+-int epoll_fd;
++int epoll_fd = -1;
+ 
+ void goodbye(void) {
+   // close any open sockets
+@@ -216,6 +218,19 @@
+   open_sockets_at_port(NULL, 319, &sockets_open_stuff);
+   open_sockets_at_port(NULL, 320, &sockets_open_stuff);
+ 
++#ifdef CONFIG_AIRFLOAT_IOS6
++  /* Stage A established both families on this target. Fail closed on partial binding. */
++  if (sockets_open_stuff.sockets_open != 4)
++    die("iOS 6 requires exclusive IPv4/IPv6 PTP sockets on both 319 and 320");
++  struct passwd *mobile = getpwnam("mobile");
++  if (!mobile || getuid() != 0 || initgroups("mobile", mobile->pw_gid) ||
++      setgid(mobile->pw_gid) || setuid(mobile->pw_uid) ||
++      getuid() != mobile->pw_uid || geteuid() != mobile->pw_uid ||
++      getgid() != mobile->pw_gid || getegid() != mobile->pw_gid || setuid(0) == 0)
++    die("cannot irreversibly drop PTP service privileges to mobile");
++  debug(1, "PTP sockets bound; running as mobile uid=%u gid=%u, Mach user-space RX time",
++        (unsigned)getuid(), (unsigned)getgid());
++#endif
+   epoll_fd = -1;
+ 
+   // control-c (SIGINT) cleanly
+@@ -331,6 +346,10 @@
+             uint64_t packet_time = reception_time; // if we can't do better...
+             recv_len = recvmsg(socket_number, &msg, MSG_DONTWAIT);
+ 
++#ifdef CONFIG_AIRFLOAT_IOS6
++            /* Timestamp this recvmsg, rather than the preceding select / another socket. */
++            packet_time = get_time_now();
++#endif
+             if (recv_len != -1) {
+               // get the receiver port
+               unsigned int jp;
+--- a/nqptp-clock-sources.c
++++ b/nqptp-clock-sources.c
+@@ -91,7 +91,7 @@
+         clients[i].shm_fd = -1;
+ 
+         mode_t oldumask = umask(0);
+-        clients[i].shm_fd = shm_open(client_shared_memory_interface_name, O_RDWR | O_CREAT, 0666);
++        clients[i].shm_fd = shm_open(client_shared_memory_interface_name, O_RDWR | O_CREAT, 0600);
+         if (clients[i].shm_fd == -1) {
+           die("cannot open shared memory \"%s\".", client_shared_memory_interface_name);
+         }
+--- a/nqptp-utilities.c
++++ b/nqptp-utilities.c
+@@ -83,7 +83,7 @@
+       }
+ #endif
+ 
+-#if defined(CONFIG_FOR_DARWIN) && defined(SO_TIMESTAMP_MONOTONIC) && defined(SCM_TIMESTAMP_MONOTONIC)
++#if defined(CONFIG_FOR_DARWIN) && defined(SO_TIMESTAMP_MONOTONIC) && defined(SCM_TIMESTAMP_MONOTONIC) && !defined(CONFIG_AIRFLOAT_IOS6)
+   // debug(1, "Setting SO_TIMESTAMP_MONOTONIC on port %u:", port);
+   if (port == 319 || port == 320) {
+     int on = 1;
+@@ -109,6 +109,10 @@
+         sockets_open_stuff->sockets[sockets_open_stuff->sockets_open].family = p->ai_family;
+         sockets_open_stuff->sockets_open++;
+         sockets_opened++;
++      } else {
++        int saved_errno = errno;
++        close(fd);
++        errno = saved_errno;
+       }
+     }
+   }

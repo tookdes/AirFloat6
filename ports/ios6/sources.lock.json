@@ -1,0 +1,74 @@
+{
+  "mbedtls": {
+    "version": "3.6.7",
+    "url": "https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.7/mbedtls-3.6.7.tar.bz2",
+    "archive": "mbedtls-3.6.7.tar.bz2",
+    "sha256": "a7e8bcbec0e6f761b4af24f25677626b35f762f68eef79c08677a363212d11f6",
+    "license": "Apache-2.0 OR GPL-2.0-or-later"
+  },
+  "libsodium": {
+    "version": "1.0.22",
+    "url": "https://download.libsodium.org/libsodium/releases/libsodium-1.0.22.tar.gz",
+    "archive": "libsodium-1.0.22.tar.gz",
+    "sha256": "adbdd8f16149e81ac6078a03aca6fc03b592b89ef7b5ed83841c086191be3349",
+    "license": "ISC"
+  },
+  "libgcrypt": {
+    "version": "1.11.3",
+    "url": "https://gnupg.org/ftp/gcrypt/libgcrypt/libgcrypt-1.11.3.tar.bz2",
+    "archive": "libgcrypt-1.11.3.tar.bz2",
+    "sha256": "2c6d562e894b2b06eefbc427d12d51ee9d3e50e90012ad6596b4cb3e421a95f2",
+    "license": "LGPL-2.1-or-later"
+  },
+  "libgpg-error": {
+    "version": "1.61",
+    "url": "https://gnupg.org/ftp/gcrypt/libgpg-error/libgpg-error-1.61.tar.bz2",
+    "archive": "libgpg-error-1.61.tar.bz2",
+    "sha256": "7a85413f2bc354f4f8aa832b718af122e48965e9e0eb9012ee659c13c6385c93",
+    "license": "LGPL-2.1-or-later"
+  },
+  "libplist": {
+    "version": "2.8.1",
+    "url": "https://github.com/libimobiledevice/libplist/releases/download/2.8.1/libplist-2.8.1.tar.bz2",
+    "archive": "libplist-2.8.1.tar.bz2",
+    "sha256": "2a1792e5820e1657c173735fde75baeebd6dd967d2ac47be1e3891ddc64ebefa",
+    "license": "LGPL-2.1-or-later"
+  },
+  "libconfig": {
+    "version": "1.8.3",
+    "url": "https://codeload.github.com/hyperrealm/libconfig/tar.gz/refs/tags/v1.8.3",
+    "archive": "libconfig-1.8.3.tar.gz",
+    "sha256": "683f723d647befcdb36e1a4a61a83ae8c89dc7959ca872a7407b6c8152104162",
+    "license": "LGPL-2.1-or-later"
+  },
+  "ffmpeg": {
+    "version": "6.1.6",
+    "url": "https://ffmpeg.org/releases/ffmpeg-6.1.6.tar.xz",
+    "archive": "ffmpeg-6.1.6.tar.xz",
+    "sha256": "d4fcb164028dd3beee5d92c0ac72e46aac6973c75ea12dc14de07bf8f407370a",
+    "license": "LGPL-2.1-or-later"
+  },
+  "popt": {
+    "version": "1.19",
+    "url": "https://ftp.osuosl.org/pub/rpm/popt/releases/popt-1.x/popt-1.19.tar.gz",
+    "archive": "popt-1.19.tar.gz",
+    "sha256": "c25a4838fc8e4c1c8aacb8bd620edb3084a3d63bf8987fdad3ca2758c63240f9",
+    "license": "MIT"
+  },
+  "nqptp": {
+    "version": "1.2.9",
+    "url": "https://codeload.github.com/mikebrady/nqptp/tar.gz/ab8fb67483411640fd7f1e193889482f2421c37c",
+    "archive": "nqptp-1.2.9.tar.gz",
+    "sha256": "3e90e2ea1f52f5c1559a5a46b2cdadb46ac6532a08a34f8cd7e77aa39f6a90c7",
+    "license": "GPL-2.0-only",
+    "commit": "ab8fb67483411640fd7f1e193889482f2421c37c"
+  },
+  "shairport-sync": {
+    "version": "5.6.3",
+    "url": "https://codeload.github.com/mikebrady/shairport-sync/tar.gz/7ce90d89529dd760488f20592a7cbff626672f6c",
+    "archive": "shairport-sync-5.6.3.tar.gz",
+    "sha256": "f5b3b66f57197f11526de2e3c1c22e24ed6552e247242bf0ec89e5d3d7410dd5",
+    "license": "MIT AND other bundled licenses",
+    "commit": "7ce90d89529dd760488f20592a7cbff626672f6c"
+  }
+}

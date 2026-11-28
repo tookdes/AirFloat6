@@ -1,0 +1,140 @@
+--- a/common.c
++++ b/common.c
+@@ -1,3 +1,6 @@
++#ifdef CONFIG_AIRFLOAT_IOS6
++#include "af6_clock.h"
++#endif
+ /*
+  * Utility routines. This file is part of Shairport.
+  * Copyright (c) James Laird 2013
+@@ -66,7 +69,9 @@
+ #endif
+ 
+ #ifdef COMPILE_FOR_OSX
++#ifndef CONFIG_AIRFLOAT_IOS6
+ #include <CoreServices/CoreServices.h>
++#endif
+ #include <mach/mach.h>
+ #include <mach/mach_time.h>
+ #include <net/if_dl.h>
+@@ -1662,6 +1667,9 @@
+ }
+ 
+ uint64_t get_monotonic_time_in_ns() {
++#ifdef CONFIG_AIRFLOAT_IOS6
++  return af6_mach_now_ns();
++#else
+   uint64_t time_now_ns;
+ 
+ #ifdef COMPILE_FOR_LINUX_AND_FREEBSD_AND_CYGWIN_AND_OPENBSD
+@@ -1702,6 +1710,7 @@
+ #endif
+ 
+   return time_now_ns;
++#endif
+ }
+ 
+ #ifdef COMPILE_FOR_LINUX_AND_FREEBSD_AND_CYGWIN_AND_OPENBSD
+@@ -1719,6 +1728,9 @@
+ #endif
+ 
+ uint64_t get_absolute_time_in_ns() {
++#ifdef CONFIG_AIRFLOAT_IOS6
++  return af6_mach_now_ns();
++#else
+   // CLOCK_MONOTONIC_RAW/CLOCK_MONOTONIC in Linux/FreeBSD etc, monotonic in MacOSX
+   uint64_t time_now_ns;
+ 
+@@ -1763,6 +1775,7 @@
+ #endif
+ 
+   return time_now_ns;
++#endif
+ }
+ 
+ int try_to_open_pipe_for_writing(const char *pathname) {
+--- a/utilities/debug.c
++++ b/utilities/debug.c
+@@ -32,6 +32,7 @@
+ #include <stdlib.h>
+ #include <string.h>
+ #include <syslog.h>
++#include <sys/time.h>
+ #include <unistd.h> // for usleep()
+ 
+ static int debuglev = 0;
+@@ -49,6 +50,11 @@
+ 
+ uint64_t debug_get_absolute_time_in_ns() {
+   uint64_t time_now_ns;
++#ifdef CONFIG_AIRFLOAT_IOS6
++  struct timeval tv;
++  if (gettimeofday(&tv, NULL)) abort();
++  return (uint64_t)tv.tv_sec * 1000000000ULL + (uint64_t)tv.tv_usec * 1000ULL;
++#else
+   struct timespec tn;
+   // CLOCK_REALTIME because PTP uses it.
+   clock_gettime(CLOCK_REALTIME, &tn);
+@@ -57,6 +63,7 @@
+   uint64_t tnjnsec = tn.tv_nsec;
+   time_now_ns = tnnsec + tnjnsec;
+   return time_now_ns;
++#endif
+ }
+ 
+ void debug_init(int level, int show_elapsed_time, int show_relative_time, int show_file_and_line,
+--- a/shairport.c
++++ b/shairport.c
+@@ -1956,13 +1956,17 @@
+   else
+     memcpy(result, config.ap1_prefix, sizeof(result));
+ 
+-  // OpenSSL is mandatory for AirPlay 2
++#ifdef CONFIG_MBEDTLS
++  if (mbedtls_md5(config.ap1_prefix, sizeof(config.ap1_prefix), result) != 0)
++    die("Cannot derive the AirPlay PSI UUID");
++#else
+   EVP_MD_CTX *mdctx = EVP_MD_CTX_new();
+   EVP_DigestInit_ex(mdctx, EVP_md5(), NULL);
+   EVP_DigestUpdate(mdctx, config.ap1_prefix, sizeof(config.ap1_prefix));
+   unsigned int md5_digest_len = EVP_MD_size(EVP_md5());
+   EVP_DigestFinal_ex(mdctx, result, &md5_digest_len);
+   EVP_MD_CTX_free(mdctx);
++#endif
+ 
+   // now, convert it into a type 4 UUID
+   // see https://stackoverflow.com/questions/10867405/generating-v5-uuid-what-is-name-and-namespace
+--- a/metadata/hub.c
++++ b/metadata/hub.c
+@@ -34,6 +34,7 @@
+ 
+ #include <dirent.h>
+ #include <errno.h>
++#include <limits.h>
+ #include <fcntl.h>
+ #include <inttypes.h>
+ #include <sys/stat.h>
+@@ -329,7 +330,22 @@
+               while ((dir = readdir(d)) != NULL) {
+                 if (dir->d_type == DT_REG) {
+                   if (strcmp(full_filename, dir->d_name) != 0) {
+-                    if (unlinkat(dir_fd, dir->d_name, 0) != 0) {
++#ifdef CONFIG_AIRFLOAT_IOS6
++                    /* No unlinkat before iOS 8. Avoid process-wide chdir in this threaded daemon. */
++                    char delete_path[PATH_MAX];
++                    int unlink_result;
++                    int path_size = snprintf(delete_path, sizeof(delete_path), "%s/%s",
++                                             config.cover_art_cache_dir, dir->d_name);
++                    if (path_size < 0 || (size_t)path_size >= sizeof(delete_path)) {
++                      errno = ENAMETOOLONG;
++                      unlink_result = -1;
++                    } else {
++                      unlink_result = unlink(delete_path);
++                    }
++#else
++                    int unlink_result = unlinkat(dir_fd, dir->d_name, 0);
++#endif
++                    if (unlink_result != 0) {
+                       debug(1, "Error %d deleting cover art file \"%s\".", errno, dir->d_name);
+                     }
+                   }
