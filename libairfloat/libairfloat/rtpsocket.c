@@ -34,6 +34,7 @@
 #include <stdbool.h>
 
 #include "rtpsocket.h"
+#include "log.h"
 
 struct rtp_socket_info_t {
     socket_p socket;
