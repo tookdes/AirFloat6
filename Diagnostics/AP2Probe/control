@@ -1,0 +1,8 @@
+Package: com.tren.airfloat.ap2-probe
+Name: AirFloat AP2 Feasibility Probe
+Version: 0.1.0
+Architecture: iphoneos-arm
+Description: Stage A diagnostics only. Not an AirPlay 2 receiver. No automatic audio playback.
+Maintainer: AirFloat Contributors
+Section: Development
+Depends: firmware (>= 6.0), firmware (<< 7.0)
