@@ -145,8 +145,9 @@ def main():
             if not no_app:raise RuntimeError('Classic App still present')
             result['checks']['classic-app-removed']=True
             result.update(status='passed',final_state=final,actual_reboot_tested=False)
-        except (OSError,ValueError,RuntimeError,subprocess.SubprocessError) as error:
-            result['error']=str(error)
+        except BaseException as error:
+            # Roll back on any failure, including KeyError, StopIteration and Ctrl-C.
+            result['error']=type(error).__name__+': '+str(error)
             if installed and previous_service:
                 command('if [ -f '+remote+'/previous-ap2.conf ]; then cp -p '+remote+
                         '/previous-ap2.conf /var/mobile/Library/AirFloat/ap2.conf; fi','rollback-config',check=False)
@@ -159,12 +160,17 @@ def main():
                         result['rollback_service_error']=str(rollback_error)
             elif installed:
                 command('dpkg -r '+PACKAGE,'rollback-service',check=False)
+                command('if [ ! -f '+remote+'/previous-ap2.conf ]; then rm -f /var/mobile/Library/AirFloat/ap2.conf; fi; '
+                        'rm -rf /var/log/airfloat6 /var/run/airfloat6','rollback-service-files',check=False)
             if removed:
                 r=command('dpkg -i '+remote+'/previous-app.deb','rollback-app',check=False)
                 result['rollback_app_restored']=r.returncode==0
                 command('tar -xzf '+remote+'/AirFloat.app.tar.gz -C / && cp -p '+remote+
                         '/preferences.plist /var/mobile/Library/Preferences/com.tren.airfloat.plist',
                         'rollback-app-files',check=False)
+                command('if [ -d '+remote+'/unmanaged-app-remainders ]; then mkdir -p /Applications/AirFloat.app && '
+                        'cp -Rp '+remote+'/unmanaged-app-remainders/. /Applications/AirFloat.app/; fi','rollback-app-remainders',check=False)
+            if not isinstance(error,Exception):raise
         finally:
             try:command('cat /var/log/airfloat6/service.log','service-final-log',check=False)
             except (OSError,subprocess.SubprocessError):pass

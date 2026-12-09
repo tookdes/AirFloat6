@@ -9,7 +9,8 @@
 #include <sys/socket.h>
 
 /* iOS 6 poll() can miss queued zero-length UDP datagrams; select() observes
- * them correctly (verified on iPhone5,2 / 6.1.4). Never use FD_SET out of range. */
+ * them correctly (verified on iPhone5,2 / 6.1.4). Never use FD_SET out of range:
+ * descriptors >= FD_SETSIZE fail with EINVAL. */
 static inline int af6_wait_readable(int fd, unsigned timeout_ms) {
   if (fd < 0) { errno = EBADF; return -1; }
   if (fd >= FD_SETSIZE) { errno = EINVAL; return -1; }
@@ -53,6 +54,7 @@ static inline ssize_t af6_recv_cancellable(int fd, void *buffer, size_t capacity
   return af6_recvfrom_cancellable(fd, buffer, capacity, NULL, NULL, timeout_ms);
 }
 
+/* Leaves listen_fd in O_NONBLOCK mode permanently; the accepted fd is returned blocking. */
 static inline int af6_accept_cancellable(int listen_fd, struct sockaddr *address, socklen_t *address_size) {
   if (listen_fd < 0) { errno = EBADF; return -1; }
   int flags = fcntl(listen_fd, F_GETFL, 0);

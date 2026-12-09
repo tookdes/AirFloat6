@@ -1,5 +1,6 @@
 /* Small launchd supervisor. No network input or audio is handled as root. MIT. */
 #include "af6_clock.h"
+#include <errno.h>
 #include <fcntl.h>
 #include <grp.h>
 #include <inttypes.h>
@@ -20,10 +21,10 @@ static unsigned generation;
 static void signal_handler(int sig) {
   if (sig == SIGHUP) reload_requested = 1; else exiting = 1;
 }
-static void stop_child(pid_t *pid) {
+static void stop_child(pid_t *pid, unsigned grace_s) {
   if (*pid <= 0) return;
   kill(*pid, SIGTERM);
-  uint64_t deadline = af6_mach_now_ns() + 3000000000ULL;
+  uint64_t deadline = af6_mach_now_ns() + (uint64_t)grace_s * 1000000000ULL;
   int status;
   while (af6_mach_now_ns() < deadline) {
     pid_t result = waitpid(*pid, &status, WNOHANG);
@@ -34,16 +35,28 @@ static void stop_child(pid_t *pid) {
   while (waitpid(*pid, &status, 0) < 0 && errno == EINTR) {}
   *pid = 0;
 }
-static void write_state(void) {
+/* Write only on child/generation change, plus a 10 s heartbeat, to spare NAND. */
+static void write_state(int force) {
+  static pid_t last_timing = -1, last_receiver = -1;
+  static unsigned last_generation = ~0U;
+  static uint64_t last_written;
+  uint64_t now = af6_mach_now_ns();
+  if (!force && timing_pid == last_timing && receiver_pid == last_receiver &&
+      generation == last_generation && now - last_written < 10000000000ULL) return;
   const char *temp = "/var/run/airfloat6/status.json.tmp";
   int fd = open(temp, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0644);
   if (fd < 0) return;
+  /* umask(077) would otherwise leave the documented status file root-only. */
+  if (fchmod(fd, 0644) != 0) { close(fd); return; }
   FILE *f = fdopen(fd, "w");
   if (!f) { close(fd); return; }
   fprintf(f, "{\"schema\":1,\"supervisor_pid\":%d,\"nqptp_pid\":%d,\"receiver_pid\":%d,"
     "\"generation\":%u,\"mode\":\"airplay2\",\"now_ns\":%" PRIu64 "}\n",
     getpid(), timing_pid, receiver_pid, generation, af6_mach_now_ns());
-  if (fclose(f) == 0) rename(temp, "/var/run/airfloat6/status.json");
+  if (fclose(f) == 0 && rename(temp, "/var/run/airfloat6/status.json") == 0) {
+    last_timing = timing_pid; last_receiver = receiver_pid;
+    last_generation = generation; last_written = now;
+  }
 }
 static pid_t spawn_child(int receiver) {
   pid_t pid = fork();
@@ -74,8 +87,8 @@ int main(int argc, char **argv) {
   if (argc != 1 || getuid() != 0 || geteuid() != 0) return 2;
   umask(077);
   struct rlimit core = {0,0}; setrlimit(RLIMIT_CORE, &core);
-  mkdir("/var/run/airfloat6", 0755);
-  chmod("/var/run/airfloat6", 0755);
+  if (mkdir("/var/run/airfloat6", 0755) != 0 && errno != EEXIST) return 4;
+  if (chmod("/var/run/airfloat6", 0755) != 0) return 4;
   /* Lock is in a root-owned directory, not the mobile-owned configuration tree. */
   int lock = open("/var/run/airfloat6/lock", O_RDWR | O_CREAT | O_NOFOLLOW, 0600);
   if (lock < 0 || flock(lock, LOCK_EX | LOCK_NB)) return 3;
@@ -92,7 +105,7 @@ int main(int argc, char **argv) {
     int status;
     if (timing_pid > 0 && waitpid(timing_pid, &status, WNOHANG) == timing_pid) {
       fprintf(stderr, "airfloatd: NQPTP exited (%d); restarting dependent receiver\n", status);
-      timing_pid = 0; stop_child(&receiver_pid);
+      timing_pid = 0; stop_child(&receiver_pid, 8);
       if (now - timing_started > 10000000000ULL) timing_failures = 0;
       unsigned delay = 1U << (timing_failures < 5 ? timing_failures++ : 5);
       next_timing = now + (uint64_t)delay * 1000000000ULL;
@@ -105,7 +118,7 @@ int main(int argc, char **argv) {
       next_receiver = now + (uint64_t)delay * 1000000000ULL;
     }
     if (reload_requested) {
-      reload_requested = 0; stop_child(&receiver_pid); next_receiver = 0;
+      reload_requested = 0; stop_child(&receiver_pid, 8); next_receiver = 0;
     }
     if (!timing_pid && now >= next_timing) {
       timing_pid = spawn_child(0); timing_started = now;
@@ -116,14 +129,14 @@ int main(int argc, char **argv) {
       receiver_pid = spawn_child(1); receiver_started = now; generation++;
       if (receiver_pid < 0) { receiver_pid = 0; next_receiver = now + 5000000000ULL; }
     }
-    write_state();
+    write_state(0);
     /* Preserve the open log inode inherited by children. No unbounded growth. */
     struct stat st;
     if (fstat(STDERR_FILENO, &st) == 0 && S_ISREG(st.st_mode) && st.st_size > 1048576)
-      ftruncate(STDERR_FILENO, 0);
+      if (ftruncate(STDERR_FILENO, 0) != 0) perror("airfloatd: log truncate");
     usleep(200000);
   }
-  stop_child(&receiver_pid); stop_child(&timing_pid); write_state();
+  stop_child(&receiver_pid, 8); stop_child(&timing_pid, 3); write_state(1);
   close(lock);
   return 0;
 }

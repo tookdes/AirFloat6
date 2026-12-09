@@ -15,7 +15,7 @@ from audit_stage_b import audit, FORBIDDEN
 from build_stage_b import ROOT, environment, run, sha
 
 PACKAGE = 'com.tren.airfloat.ap2-service'
-VERSION = '0.1.0-3'
+VERSION = '0.1.0-4'
 LABEL = 'com.tren.airfloat.ap2'
 PLIST = '/Library/LaunchDaemons/' + LABEL + '.plist'
 
@@ -83,7 +83,7 @@ diagnostics = { log_verbosity = 1; };
                  ProgramArguments=['/usr/local/libexec/airfloat6/airfloatd'],
                  StandardOutPath='/var/log/airfloat6/service.log',
                  StandardErrorPath='/var/log/airfloat6/service.log',
-                 AbandonProcessGroup=False, ExitTimeOut=10)
+                 AbandonProcessGroup=False, ExitTimeOut=15)
     data = {}
     for name, source in [('airfloatd',binary),('nqptp',base/'bin/nqptp'),('shairport-sync',base/'bin/shairport-sync')]:
         data['usr/local/libexec/airfloat6/'+name] = (source.read_bytes(),0o755,0,0)

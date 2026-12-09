@@ -282,10 +282,15 @@ static int create_unit(void) { /* lifecycle held */
   AudioComponentDescription desc = {kAudioUnitType_Output, kAudioUnitSubType_RemoteIO,
                                     kAudioUnitManufacturer_Apple, 0, 0};
   AudioComponent component = AudioComponentFindNext(NULL, &desc);
-  if (!component || AudioComponentInstanceNew(component, &output_unit)) die("RemoteIO creation failed");
+  if (!component || AudioComponentInstanceNew(component, &output_unit)) {
+    output_unit = NULL; debug(1, "coreaudio-ios6: RemoteIO creation failed"); return -EIO;
+  }
   AURenderCallbackStruct callback = {render_callback, NULL};
   if (AudioUnitSetProperty(output_unit, kAudioUnitProperty_SetRenderCallback, kAudioUnitScope_Input,
-      0, &callback, sizeof(callback))) die("RemoteIO render callback setup failed");
+      0, &callback, sizeof(callback))) {
+    AudioComponentInstanceDispose(output_unit); output_unit = NULL;
+    debug(1, "coreaudio-ios6: RemoteIO render callback setup failed"); return -EIO;
+  }
   unit_instances++;
   return 0;
 }
@@ -307,7 +312,7 @@ static int configure(int32_t encoded, char **map) {
   if (output_unit) AudioComponentInstanceDispose(output_unit);
   output_unit = NULL;
   if (AudioSessionSetActive(true) != noErr) { start_errors++; pthread_mutex_unlock(&lifecycle); return -EIO; }
-  create_unit();
+  if (create_unit()) { start_errors++; pthread_mutex_unlock(&lifecycle); return -EIO; }
   AudioStreamBasicDescription format = {hz, kAudioFormatLinearPCM,
     kAudioFormatFlagIsSignedInteger | kAudioFormatFlagIsPacked, 4, 1, 4, 2, 16, 0};
   OSStatus error = AudioUnitSetProperty(output_unit, kAudioUnitProperty_StreamFormat,
@@ -400,6 +405,8 @@ static void stop(void) {
   initialized = 0; encoded_format = 0;
   if (output_unit) AudioComponentInstanceDispose(output_unit);
   output_unit = NULL;
+  /* Release the route so other apps can resume audio between sessions. */
+  AudioSessionSetActive(false);
   pthread_mutex_unlock(&lifecycle);
 }
 static void deinit(void) {
