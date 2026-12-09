@@ -210,7 +210,8 @@ bool raop_server_start(struct raop_server_t* rs, uint16_t port) {
         return false;
     }
     
-    zeroconf_raop_ad_p zeroconf_ad = zeroconf_raop_ad_create(port, settings_get_name(rs->settings));
+    zeroconf_raop_ad_p zeroconf_ad = zeroconf_raop_ad_create(port, settings_get_name(rs->settings),
+                                                          settings_get_password(rs->settings) != NULL);
     if (zeroconf_ad != NULL) {
         rs->zeroconf_ad = zeroconf_ad;
         rs->is_running = true;
@@ -270,6 +271,7 @@ void raop_server_set_settings(struct raop_server_t* rs, struct raop_server_setti
     
     mutex_lock(rs->mutex);
     const char* old_name = settings_get_name(rs->settings);
+    bool was_password_required = settings_get_password(rs->settings) != NULL;
     bool requested_name_differs = (old_name == NULL || strcmp(old_name, requested_name) != 0);
     
     settings_set_name(rs->settings, settings.name);
@@ -278,7 +280,8 @@ void raop_server_set_settings(struct raop_server_t* rs, struct raop_server_setti
     const char* current_name = settings_get_name(rs->settings);
     bool name_changed = requested_name_differs && current_name != NULL && strcmp(current_name, requested_name) == 0;
     
-    if (name_changed && rs->is_running) {
+    bool password_required = settings_get_password(rs->settings) != NULL;
+    if (rs->is_running && (name_changed || password_required != was_password_required || rs->zeroconf_ad == NULL)) {
         struct sockaddr* local_end_point = web_server_get_local_end_point(rs->server, sockaddr_type_inet_4);
         uint16_t port = local_end_point != NULL ? sockaddr_get_port(local_end_point) : 0;
         
@@ -288,7 +291,7 @@ void raop_server_set_settings(struct raop_server_t* rs, struct raop_server_setti
         }
         
         if (port != 0)
-            rs->zeroconf_ad = zeroconf_raop_ad_create(port, current_name);
+            rs->zeroconf_ad = zeroconf_raop_ad_create(port, current_name, password_required);
         
         if (rs->zeroconf_ad == NULL)
             log_message(LOG_ERROR, "Unable to refresh RAOP advertisement after settings change");

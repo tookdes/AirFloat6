@@ -38,7 +38,7 @@
 
 typedef struct zeroconf_raop_ad_t *zeroconf_raop_ad_p;
 
-zeroconf_raop_ad_p zeroconf_raop_ad_create(uint16_t port, const char* name);
+zeroconf_raop_ad_p zeroconf_raop_ad_create(uint16_t port, const char* name, bool password_required);
 void zeroconf_raop_ad_destroy(zeroconf_raop_ad_p za);
 
 typedef struct zeroconf_dacp_discover_t *zeroconf_dacp_discover_p;

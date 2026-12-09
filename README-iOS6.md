@@ -26,8 +26,8 @@ Integrated stability work includes:
 - Blurred artwork releases its CoreGraphics backing image instead of leaking one image per artwork update.
 - Repeated foreground/background cycles keep a reusable helper background-task expiration handler.
 
-Known protocol note:
-- The existing RAOP Bonjour TXT record still contains a duplicated `sr` key and does not advertise the password-required `pw` flag. This is intentionally left for a focused Bonjour change rather than rewriting the large Zeroconf implementation as part of unrelated fixes.
+Classic RAOP discovery:
+- The Bonjour TXT record advertises one `sr=44100` key and `pw=true` or `pw=false` from the current receiver settings. Toggling password protection refreshes the advertisement; changing one nonempty password to another does not interrupt discovery. No password is included in the record.
 
 Recommended iOS 6 regression checks:
 - Connect, play, pause for more than 60 seconds, resume, then reconnect without restarting AirFloat.
